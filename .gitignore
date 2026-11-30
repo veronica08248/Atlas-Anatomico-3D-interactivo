@@ -1,0 +1,11 @@
+#Bibliotecas externas
+external/
+src/imgui/
+
+#Ejecutables y bibliotecas compiladas
+*.exe
+*.dll
+
+#Archivos del sistema / editor
+.vs/
+
