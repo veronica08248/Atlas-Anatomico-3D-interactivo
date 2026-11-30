@@ -27,34 +27,27 @@ using namespace std;
 
 unsigned int TextureFromFile(const char *path, const string &directory, bool gamma = false);
 
-// NUEVO: información que viene dentro del .glb (Custom Properties de Blender -> "extras" del nodo)
 struct MeshExtras {
     string organo, sistema, info;
     int seleccionable = 1;
-    bool tieneInfo = false;      // false si el archivo no trae extras (p. ej. .obj)
+    bool tieneInfo = false;    
 };
 
 class Model
 {
 public:
-    // model data
     vector<Texture> textures_loaded;
     vector<Mesh>    meshes;
-    vector<string>  meshNames;   // NUEVO: nombre del objeto de Blender de cada malla (mismo índice que meshes)
-    vector<MeshExtras> meshExtras; // NUEVO: info del órgano leída del .glb (mismo índice que meshes)
+    vector<string>  meshNames;  
+    vector<MeshExtras> meshExtras;
     string directory;
     bool gammaCorrection;
 
-    // constructor, expects a filepath to a 3D model.
     Model(string const &path, bool gamma = false) : gammaCorrection(gamma)
     {
         loadModel(path);
     }
 
-    // draws the model, and thus all its meshes
-    // NUEVO: primero las mallas opacas (organos, esqueleto, pelo...) y al final
-    // las transparentes (el cuerpo), sin escribir en el depth buffer para que
-    // no tapen lo que hay adentro.
     void Draw(Shader &shader)
     {
         for(unsigned int i = 0; i < meshes.size(); i++)
@@ -84,8 +77,6 @@ private:
         cout << "Modelo cargado: " << meshes.size() << " mallas" << endl;
     }
 
-    // NUEVO: guarda el nombre de cada malla y acumula la transformación de los nodos
-    // (con .obj no cambia nada; con .glb/.fbx sin esto los órganos saldrían fuera de lugar)
     void processNode(aiNode *node, const aiScene *scene, aiMatrix4x4 parent = aiMatrix4x4())
     {
         aiMatrix4x4 global = parent * node->mTransformation;
@@ -103,8 +94,6 @@ private:
         }
     }
 
-    // NUEVO: lee "organo", "sistema", "info" y "seleccionable" de los metadatos del nodo.
-    // Assimp (5.1 o más nuevo) pone ahí los "extras" del glTF.
     static MeshExtras leerExtras(const aiNode* node)
     {
         MeshExtras e;
@@ -116,7 +105,6 @@ private:
         if (md->Get(std::string("sistema"), s)) { e.sistema = s.C_Str(); }
         if (md->Get(std::string("info"), s))    { e.info    = s.C_Str(); }
 
-        // el número puede venir como int, int64, float o double según la versión
         int32_t i32; int64_t i64; double d; float f;
         if      (md->Get(std::string("seleccionable"), i32)) e.seleccionable = (int)i32;
         else if (md->Get(std::string("seleccionable"), i64)) e.seleccionable = (int)i64;
@@ -127,7 +115,7 @@ private:
 
     Mesh processMesh(aiMesh *mesh, const aiScene *scene, const aiMatrix4x4& t)
     {
-        aiMatrix3x3 tn(t);               // NUEVO: matriz para transformar normales
+        aiMatrix3x3 tn(t);              
         tn.Inverse().Transpose();
 
         vector<Vertex> vertices;
@@ -136,25 +124,22 @@ private:
 
         for(unsigned int i = 0; i < mesh->mNumVertices; i++)
         {
-            Vertex vertex{}; // {} inicializa todo en cero (tangentes, huesos, etc.)
+            Vertex vertex{}; 
             glm::vec3 vector;
-            // positions
-            aiVector3D p = t * mesh->mVertices[i];          // NUEVO
+            aiVector3D p = t * mesh->mVertices[i];          
             vector.x = p.x;
             vector.y = p.y;
             vector.z = p.z;
             vertex.Position = vector;
-            // normals
             if (mesh->HasNormals())
             {
-                aiVector3D n = tn * mesh->mNormals[i];       // NUEVO
+                aiVector3D n = tn * mesh->mNormals[i];       
                 n.Normalize();
                 vector.x = n.x;
                 vector.y = n.y;
                 vector.z = n.z;
                 vertex.Normal = vector;
             }
-            // texture coordinates
             if(mesh->mTextureCoords[0])
             {
                 glm::vec2 vec;
@@ -185,23 +170,20 @@ private:
                 indices.push_back(face.mIndices[j]);
         }
 
-        // process materials
         aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
 
-        // 1. diffuse maps
         vector<Texture> diffuseMaps = loadMaterialTextures(material, aiTextureType_DIFFUSE, "texture_diffuse");
         textures.insert(textures.end(), diffuseMaps.begin(), diffuseMaps.end());
-        // 2. specular maps
+        
         vector<Texture> specularMaps = loadMaterialTextures(material, aiTextureType_SPECULAR, "texture_specular");
         textures.insert(textures.end(), specularMaps.begin(), specularMaps.end());
-        // 3. normal maps
+        
         std::vector<Texture> normalMaps = loadMaterialTextures(material, aiTextureType_HEIGHT, "texture_normal");
         textures.insert(textures.end(), normalMaps.begin(), normalMaps.end());
-        // 4. height maps
+    
         std::vector<Texture> heightMaps = loadMaterialTextures(material, aiTextureType_AMBIENT, "texture_height");
         textures.insert(textures.end(), heightMaps.begin(), heightMaps.end());
 
-        // NUEVO: leer color difuso (Kd) y opacidad (d) del .mtl
         aiColor4D color(1.0f, 1.0f, 1.0f, 1.0f);
         aiGetMaterialColor(material, AI_MATKEY_COLOR_DIFFUSE, &color);
         float opacity = 1.0f;
@@ -214,7 +196,6 @@ private:
              << ") d=" << opacity << " texturas=" << textures.size() << endl;
 
         Mesh result(vertices, indices, textures);
-        // con .glb la transparencia viene en el alfa del color base
         result.diffuseColor = glm::vec4(color.r, color.g, color.b, std::min(color.a, opacity));
         return result;
     }

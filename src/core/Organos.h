@@ -1,10 +1,5 @@
 #ifndef ORGANOS_H
 #define ORGANOS_H
-// =====================================================================
-//  Organos.h  -  Lee organos_info.txt y relaciona cada malla de Assimp
-//                con la información de su órgano.
-//  Formato de cada línea:  objeto|organo|sistema|seleccionable|info
-// =====================================================================
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -39,7 +34,7 @@ public:
                 c.push_back(linea.substr(ini, pos - ini));
                 ini = pos + 1;
             }
-            c.push_back(linea.substr(ini));      // el resto es la info
+            c.push_back(linea.substr(ini));   
             if (c.size() < 5) continue;
 
             OrganInfo o;
@@ -53,8 +48,6 @@ public:
         return true;
     }
 
-    // Busca por nombre exacto; si no lo encuentra, usa la clave más larga
-    // con la que empiece el nombre (p. ej. "Femur_Der_Mesh.001" -> "Femur_Der").
     const OrganInfo* buscar(const std::string& nombreMalla) const {
         auto it = tabla.find(nombreMalla);
         if (it != tabla.end()) return &it->second;

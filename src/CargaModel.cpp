@@ -1,20 +1,15 @@
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
-
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
-
 #include "core/Model.h"
 #include "core/Shaders.h"
 #include "core/Camera.h"
-#include "core/Organos.h"            // NUEVO: lee assets/models/organos_info.txt
-
-// NUEVO: Dear ImGui para dibujar la mira y las tarjetas
+#include "core/Organos.h"            
 #include "imgui/imgui.h"
 #include "imgui/imgui_impl_glfw.h"
 #include "imgui/imgui_impl_opengl3.h"
-
 #include <iostream>
 #include <cstdio>
 #include <cmath>
@@ -23,7 +18,6 @@
 
 __declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
 
-//screen settings
 const unsigned int scrWidth = 800;
 const unsigned int scrHeight = 600;
 
@@ -31,40 +25,32 @@ void framebuffer_size_callback(GLFWwindow* window, int with, int height);
 void processInput(GLFWwindow* window);
 void mouse_callback(GLFWwindow* window, double xpos, double ypos);
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
-void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods);   // NUEVO
-void mouse_button_callback(GLFWwindow* window, int button, int action, int mods);     // NUEVO
+void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods);   
+void mouse_button_callback(GLFWwindow* window, int button, int action, int mods);     
 
-//Camera
 Camera camera(glm::vec3(0.0f, 0.0f, 3.0f));
 
-//Mouse movement settings
 bool firstMouse = true;
 float lastX = scrWidth / 2.0f;
 float lastY = scrHeight / 2.0f;
-
-//delta time
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
 
-// =====================================================================
-// NUEVO: tarjetas informativas
-// =====================================================================
 struct InfoMalla {
-    const OrganInfo* info = nullptr;   // nullptr = sin información
+    const OrganInfo* info = nullptr;  
     glm::vec3 centro{0.0f};
     float radio = 0.1f;
 };
-std::vector<InfoMalla> mallas;         // mismo índice que ourModel.meshes
-std::vector<OrganInfo> infoGlb;        // info leída del .glb
+std::vector<InfoMalla> mallas;         
+std::vector<OrganInfo> infoGlb;        
 
-// NUEVO: fondo y piso
-const glm::vec3 COLOR_FONDO(0.77f, 0.77f, 0.96f);   // #C4C5F5
+
+const glm::vec3 COLOR_FONDO(0.77f, 0.77f, 0.96f);   
 const glm::vec3 COLOR_PISO (0.66f, 0.67f, 0.90f);
 const glm::vec3 COLOR_LINEA(0.52f, 0.53f, 0.80f);
 unsigned int pisoVAO = 0, pisoVBO = 0;
-glm::vec3 escenaMin(FLT_MAX), escenaMax(-FLT_MAX);  // caja que envuelve todo el modelo
+glm::vec3 escenaMin(FLT_MAX), escenaMax(-FLT_MAX);  
 
-// Un cuadrado plano en XZ de -1 a 1; se escala y se coloca con la matriz model
 void crearPiso() {
     float v[] = {
         -1.0f, 0.0f, -1.0f,   1.0f, 0.0f, -1.0f,   1.0f, 0.0f,  1.0f,
@@ -83,11 +69,11 @@ void crearPiso() {
 void dibujarPiso(Shader& pisoShader, const glm::mat4& projection, const glm::mat4& view) {
     glm::vec3 centro = (escenaMin + escenaMax) * 0.5f;
     glm::vec3 tam    = escenaMax - escenaMin;
-    float radio  = std::max(tam.x, tam.z) * 1.2f + tam.y * 0.5f;   // qué tan lejos llega el piso
+    float radio  = std::max(tam.x, tam.z) * 1.2f + tam.y * 0.5f;  
     float altura = tam.y;
 
     glm::mat4 m(1.0f);
-    m = glm::translate(m, glm::vec3(centro.x, escenaMin.y - altura * 0.002f, centro.z)); // justo bajo los pies
+    m = glm::translate(m, glm::vec3(centro.x, escenaMin.y - altura * 0.002f, centro.z)); 
     m = glm::scale(m, glm::vec3(radio, 1.0f, radio));
 
     pisoShader.use();
@@ -99,26 +85,25 @@ void dibujarPiso(Shader& pisoShader, const glm::mat4& projection, const glm::mat
     pisoShader.setVec3("colorFondo", COLOR_FONDO);
     pisoShader.setVec2("centro", centro.x, centro.z);
     pisoShader.setFloat("radio", radio);
-    pisoShader.setFloat("tamCuadro", altura * 0.12f);              // tamaño de cada cuadro
+    pisoShader.setFloat("tamCuadro", altura * 0.12f);            
 
     glBindVertexArray(pisoVAO);
     glDrawArrays(GL_TRIANGLES, 0, 6);
     glBindVertexArray(0);
 }
-Organos organos;                       // respaldo: organos_info.txt
+Organos organos;                    
 
-bool modoCursor     = false;  // false: cámara libre + mira | true (TAB): cursor libre
-bool pedirSeleccion = false;  // se hizo clic / E: abrir tarjeta de lo que está en la mira
-bool pedirEnfoque   = false;  // F: acercar la cámara al órgano seleccionado
-int  seleccionado   = -1;     // malla con tarjeta abierta
-int  bajoMira       = -1;     // malla que está en la mira (o bajo el cursor)
+bool modoCursor     = false;
+bool pedirSeleccion = false; 
+bool pedirEnfoque   = false;  
+int  seleccionado   = -1;     
+int  bajoMira       = -1;    
 float ultimoHover   = 0.0f;
 
 bool esSeleccionable(int i) {
     return mallas[i].info != nullptr && mallas[i].info->seleccionable;
 }
 
-// Píxel que se revisa: el centro de la pantalla (mira) o donde está el cursor.
 void pixelObjetivo(GLFWwindow* window, int& px, int& py) {
     int fbW, fbH, winW, winH;
     glfwGetFramebufferSize(window, &fbW, &fbH);
@@ -127,11 +112,9 @@ void pixelObjetivo(GLFWwindow* window, int& px, int& py) {
     double mx, my;
     glfwGetCursorPos(window, &mx, &my);
     px = (int)(mx * fbW / winW);
-    py = fbH - 1 - (int)(my * fbH / winH);    // en OpenGL la Y empieza abajo
+    py = fbH - 1 - (int)(my * fbH / winH);   
 }
 
-// Selección por color: se dibuja cada órgano con un color único (su número)
-// en el back buffer, se lee el píxel y luego se borra, así que nunca se ve.
 int organoEnPixel(Shader& pickShader, Model& m, const glm::mat4& projection,
                   const glm::mat4& view, const glm::mat4& model, int px, int py)
 {
@@ -146,8 +129,8 @@ int organoEnPixel(Shader& pickShader, Model& m, const glm::mat4& projection,
     pickShader.setMat4("model", model);
 
     for (size_t i = 0; i < m.meshes.size(); i++) {
-        if (!esSeleccionable((int)i)) continue;      // la silueta y el cabello no estorban
-        unsigned int id = (unsigned int)i + 1;       // 0 = fondo
+        if (!esSeleccionable((int)i)) continue;     
+        unsigned int id = (unsigned int)i + 1;       
         pickShader.setVec4("colorPlano", (id & 0xFF) / 255.0f, ((id >> 8) & 0xFF) / 255.0f,
                            ((id >> 16) & 0xFF) / 255.0f, 1.0f);
         m.meshes[i].Draw(pickShader);
@@ -162,7 +145,6 @@ int organoEnPixel(Shader& pickShader, Model& m, const glm::mat4& projection,
     return id - 1;
 }
 
-// Capa de color encima de una malla (para resaltar)
 void resaltar(Shader& pickShader, Model& m, int i, const glm::mat4& projection,
               const glm::mat4& view, const glm::mat4& model, glm::vec4 color)
 {
@@ -179,9 +161,8 @@ void resaltar(Shader& pickShader, Model& m, int i, const glm::mat4& projection,
     glDisable(GL_POLYGON_OFFSET_FILL);
 }
 
-// Color de la tarjeta según el sistema
 ImVec4 colorSistema(const std::string& s) {
-    if (s.find("seo")          != std::string::npos) return ImVec4(0.85f, 0.82f, 0.72f, 1.0f); // Óseo
+    if (s.find("seo")          != std::string::npos) return ImVec4(0.85f, 0.82f, 0.72f, 1.0f); 
     if (s.find("Circulatorio") != std::string::npos) return ImVec4(0.90f, 0.25f, 0.25f, 1.0f);
     if (s.find("Respiratorio") != std::string::npos) return ImVec4(0.40f, 0.70f, 0.95f, 1.0f);
     if (s.find("Digestivo")    != std::string::npos) return ImVec4(0.95f, 0.60f, 0.25f, 1.0f);
@@ -193,20 +174,17 @@ ImVec4 colorSistema(const std::string& s) {
     return ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
-// NUEVO: tamaño de las tarjetas
-const float TARJETA_ANCHO = 460.0f;    // ancho de la tarjeta en píxeles
-const float TAM_LETRA     = 22.0f;     // tamaño de letra (el de ImGui por defecto es 13)
+const float TARJETA_ANCHO = 460.0f;  
+const float TAM_LETRA     = 22.0f;     
 
 void dibujarInterfaz() {
     ImGuiIO& io = ImGui::GetIO();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
 
-    // --- Ayuda ---
     dl->AddText(ImVec2(10, 8), IM_COL32(40, 40, 40, 255),
         modoCursor ? "TAB: volver a camara libre  |  Clic: ver ficha"
                    : "Apunta con la mira  |  Clic / E: ver ficha  |  TAB: cursor libre");
 
-    // --- Mira en el centro ---
     ImVec2 c(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f);
     if (!modoCursor) {
         ImU32 col = bajoMira >= 0 ? IM_COL32(255, 200, 30, 255) : IM_COL32(40, 40, 40, 200);
@@ -214,7 +192,6 @@ void dibujarInterfaz() {
         dl->AddCircleFilled(c, 2.0f, col);
     }
 
-    // --- Etiqueta con el nombre de lo que está en la mira ---
     if (bajoMira >= 0 && bajoMira != seleccionado) {
         std::string t = mallas[bajoMira].info->nombre + "   [clic]";
         ImVec2 p = modoCursor ? ImVec2(io.MousePos.x + 16, io.MousePos.y + 12)
@@ -225,7 +202,6 @@ void dibujarInterfaz() {
         dl->AddText(p, IM_COL32(255, 255, 255, 255), t.c_str());
     }
 
-    // --- Tarjeta informativa ---
     if (seleccionado >= 0) {
         const OrganInfo* o = mallas[seleccionado].info;
         ImVec4 cs = colorSistema(o->sistema);
@@ -241,7 +217,7 @@ void dibujarInterfaz() {
                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoFocusOnAppearing);
 
-        ImGui::SetWindowFontScale(1.4f);       // título más grande
+        ImGui::SetWindowFontScale(1.4f);      
         ImGui::TextColored(cs, "%s", o->nombre.c_str());
         ImGui::SetWindowFontScale(1.0f);
         ImGui::TextDisabled("%s", o->sistema.c_str());
@@ -257,7 +233,6 @@ void dibujarInterfaz() {
         ImGui::PopStyleVar(2);
     }
 }
-// =====================================================================
 
 int main(){
     glfwInit();
@@ -276,8 +251,8 @@ int main(){
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     glfwSetCursorPosCallback(window, mouse_callback);
     glfwSetScrollCallback(window, scroll_callback);
-    glfwSetKeyCallback(window, key_callback);                    // NUEVO
-    glfwSetMouseButtonCallback(window, mouse_button_callback);   // NUEVO
+    glfwSetKeyCallback(window, key_callback);                    
+    glfwSetMouseButtonCallback(window, mouse_button_callback);  
 
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
@@ -286,14 +261,11 @@ int main(){
         return -1;
     }
 
-    // NUEVO: ImGui (después de tus callbacks para que los siga llamando)
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGui::StyleColorsDark();
     ImGui::GetIO().IniFilename = nullptr;
 
-    // NUEVO: letra más grande y nítida (Segoe UI de Windows, con acentos y ñ).
-    // Si no encuentra el archivo usa la letra pequeña de ImGui.
     {
         FILE* f = fopen("C:/Windows/Fonts/segoeui.ttf", "rb");
         if (f) {
@@ -315,22 +287,20 @@ int main(){
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     Shader newShader("assets/shaders/ModelShader.vs", "assets/shaders/ModelFragment.fs");
-    Shader pickShader("assets/shaders/PickShader.vs", "assets/shaders/PickFragment.fs");   // NUEVO
-    Shader pisoShader("assets/shaders/PisoShader.vs", "assets/shaders/PisoFragment.fs");   // NUEVO
-    crearPiso();                                                                             // NUEVO
+    Shader pickShader("assets/shaders/PickShader.vs", "assets/shaders/PickFragment.fs");   
+    Shader pisoShader("assets/shaders/PisoShader.vs", "assets/shaders/PisoFragment.fs");   
+    crearPiso();                                                                             
 
-    // NUEVO: el .glb exportado desde Blender ya trae la información de cada órgano
     Model ourModel("assets/models/CGVerooo.glb");
 
-    // NUEVO: el .glb a veces no trae la transparencia del cristal (depende de cómo esté
-    // hecho el material en Blender), así que la silueta se hace transparente aquí.
-    const float ALFA_SILUETA = 0.35f;   // 0 = invisible, 1 = opaca
+
+    const float ALFA_SILUETA = 0.35f;  
     for (size_t i = 0; i < ourModel.meshes.size(); i++) {
-        if (ourModel.meshNames[i].rfind("Silueta", 0) == 0)      // nombre empieza con "Silueta"
+        if (ourModel.meshNames[i].rfind("Silueta", 0) == 0)      
             ourModel.meshes[i].diffuseColor.a = ALFA_SILUETA;
     }
 
-    // NUEVO: info de cada malla -> primero la del .glb; si no trae, se busca en el .txt
+
     infoGlb.resize(ourModel.meshes.size());
     bool faltaInfo = false;
     for (size_t i = 0; i < ourModel.meshes.size(); i++) {
@@ -342,10 +312,9 @@ int main(){
             infoGlb[i].seleccionable = (e.seleccionable != 0);
         } else faltaInfo = true;
     }
-    if (faltaInfo) organos.cargar("assets/models/organos_info.txt");   // respaldo (p. ej. con .obj)
+    if (faltaInfo) organos.cargar("assets/models/organos_info.txt");   
     else std::cout << "Informacion de los organos leida del .glb" << std::endl;
 
-    // relacionar cada malla con su información y calcular su centro (para F)
     for (size_t i = 0; i < ourModel.meshes.size(); i++) {
         InfoMalla im;
         im.info = ourModel.meshExtras[i].tieneInfo ? &infoGlb[i] : organos.buscar(ourModel.meshNames[i]);
@@ -360,7 +329,7 @@ int main(){
             im.centro = (mn + mx) * 0.5f;
             im.radio  = glm::length(mx - mn) * 0.5f;
         }
-        escenaMin = glm::min(escenaMin, mn);     // NUEVO: para colocar el piso
+        escenaMin = glm::min(escenaMin, mn);     
         escenaMax = glm::max(escenaMax, mx);
         mallas.push_back(im);
     }
@@ -379,19 +348,17 @@ int main(){
         model = glm::translate(model, glm::vec3(0.0f, 0.0f, 0.0f));
         model = glm::scale(model, glm::vec3(1.0f, 1.0f, 1.0f));
 
-        // NUEVO: ¿qué órgano está en la mira? (se revisa ~8 veces por segundo o al hacer clic)
         if (pedirSeleccion || currentFrame - ultimoHover > 0.12f) {
             int px, py;
             pixelObjetivo(window, px, py);
             bajoMira = organoEnPixel(pickShader, ourModel, projection, view, model, px, py);
             ultimoHover = currentFrame;
             if (pedirSeleccion) {
-                seleccionado = bajoMira;             // clic al vacío cierra la tarjeta
+                seleccionado = bajoMira;             
                 pedirSeleccion = false;
             }
         }
 
-        // NUEVO: F = acercar la cámara al órgano seleccionado
         if (pedirEnfoque) {
             pedirEnfoque = false;
             if (seleccionado >= 0) {
@@ -409,11 +376,9 @@ int main(){
         newShader.setMat4("projection", projection);
         newShader.setMat4("view", view);
         newShader.setMat4("model", model);
-        dibujarPiso(pisoShader, projection, view);   // NUEVO: el piso va antes que el modelo
-        newShader.use();
+        dibujarPiso(pisoShader, projection, view);  
         ourModel.Draw(newShader);
 
-        // NUEVO: resaltar lo que está en la mira (suave) y lo seleccionado (amarillo que late)
         if (bajoMira >= 0 && bajoMira != seleccionado)
             resaltar(pickShader, ourModel, bajoMira, projection, view, model, glm::vec4(1.0f, 1.0f, 1.0f, 0.18f));
         if (seleccionado >= 0) {
@@ -421,7 +386,6 @@ int main(){
             resaltar(pickShader, ourModel, seleccionado, projection, view, model, glm::vec4(1.0f, 0.8f, 0.1f, a));
         }
 
-        // NUEVO: interfaz (mira, etiqueta y tarjeta)
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
@@ -441,11 +405,9 @@ int main(){
     return 0;
 }
 
-
 void framebuffer_size_callback(GLFWwindow* window, int width, int height){
     glViewport(0,0,width, height);
 }
-
 void processInput(GLFWwindow* window){
     if(glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
@@ -458,9 +420,8 @@ void processInput(GLFWwindow* window){
     if(glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
         camera.ProcessKeyboard(RIGHT, deltaTime);
 }
-
 void mouse_callback(GLFWwindow* window, double xpos, double ypos){
-    if (modoCursor) return;        // NUEVO: con el cursor libre la cámara no gira
+    if (modoCursor) return;       
 
     float xposIn = static_cast<float>(xpos);
     float yposIn = static_cast<float>(ypos);
@@ -470,7 +431,6 @@ void mouse_callback(GLFWwindow* window, double xpos, double ypos){
         lastY = yposIn;
         firstMouse = false;
     }
-
     float xoffset = xposIn - lastX;
     float yoffset = lastY - yposIn;
     lastX = xposIn;
@@ -478,28 +438,23 @@ void mouse_callback(GLFWwindow* window, double xpos, double ypos){
 
     camera.ProcessMouseMovement(xoffset, yoffset);
 }
-
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset){
     camera.ProcessMouseScroll(static_cast<float>(yoffset));
 }
-
-// NUEVO: teclas de las tarjetas
 void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods){
     if (action != GLFW_PRESS) return;
-    if (key == GLFW_KEY_TAB) {                       // alternar mira / cursor libre
+    if (key == GLFW_KEY_TAB) {                      
         modoCursor = !modoCursor;
         glfwSetInputMode(window, GLFW_CURSOR, modoCursor ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
-        firstMouse = true;                           // evita un salto de cámara
+        firstMouse = true;                           
     }
-    if (key == GLFW_KEY_E) pedirSeleccion = true;    // abrir ficha de lo que está en la mira
-    if (key == GLFW_KEY_X) seleccionado = -1;        // cerrar ficha
-    if (key == GLFW_KEY_F) pedirEnfoque = true;      // acercarse al órgano
+    if (key == GLFW_KEY_E) pedirSeleccion = true;    
+    if (key == GLFW_KEY_X) seleccionado = -1;       
+    if (key == GLFW_KEY_F) pedirEnfoque = true;     
 }
-
-// NUEVO: clic izquierdo = abrir ficha
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods){
     if (modoCursor && ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse)
-        return;                                      // clic sobre la tarjeta, no sobre el modelo
+        return;                                     
     if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS)
         pedirSeleccion = true;
 }
